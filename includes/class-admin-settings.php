@@ -64,6 +64,16 @@ class MJASHIK_NPC_Admin_Settings {
      * Register settings
      */
     public function mjashik_register_settings() {
+        // Card template design
+        register_setting('mjashik_npc_settings', 'mjashik_npc_card_template', array(
+            'sanitize_callback' => array($this, 'mjashik_sanitize_template'),
+        ));
+
+        // Tagline / Slogan (used in Center Logo Notch template)
+        register_setting('mjashik_npc_settings', 'mjashik_npc_tagline', array(
+            'sanitize_callback' => 'sanitize_text_field',
+        ));
+
         // Logo setting
         register_setting('mjashik_npc_settings', 'mjashik_npc_logo_url', array(
             'sanitize_callback' => 'esc_url_raw',
@@ -149,14 +159,20 @@ class MJASHIK_NPC_Admin_Settings {
             'sanitize_callback' => array($this, 'mjashik_sanitize_font'),
         ));
 
+        // Footer Ad Banner settings
+        register_setting('mjashik_npc_settings', 'mjashik_npc_ad_enabled', array(
+            'sanitize_callback' => array($this, 'mjashik_sanitize_yes_no'),
+        ));
+        register_setting('mjashik_npc_settings', 'mjashik_npc_ad_banner_url', array(
+            'sanitize_callback' => 'esc_url_raw',
+        ));
+        register_setting('mjashik_npc_settings', 'mjashik_npc_ad_banner_height', array(
+            'sanitize_callback' => 'absint',
+        ));
+
         // Social Links JSON
         register_setting('mjashik_npc_settings', 'mjashik_npc_social_links', array(
             'sanitize_callback' => array($this, 'mjashik_sanitize_social_links'),
-        ));
-
-        // Active template
-        register_setting('mjashik_npc_settings', 'mjashik_npc_active_template', array(
-            'sanitize_callback' => 'sanitize_text_field',
         ));
     }
 
@@ -185,6 +201,23 @@ class MJASHIK_NPC_Admin_Settings {
         return json_encode($sanitized);
     }
     
+    /**
+     * Sanitize card template selection
+     */
+    public function mjashik_sanitize_template($value) {
+        $allowed = array(
+            'classic',
+            'notch_red',
+            'prothomalo',
+            'jagonews',
+            'dhaka-post',
+            'jugantor',
+            'kaler-kantho',
+            'modern-split',
+        );
+        return in_array($value, $allowed, true) ? $value : 'classic';
+    }
+
     /**
      * Sanitize yes/no dropdown values
      */
@@ -235,6 +268,11 @@ class MJASHIK_NPC_Admin_Settings {
             }
             
             // Delete all plugin options EXECPT the logo
+            delete_option('mjashik_npc_card_template');
+            delete_option('mjashik_npc_tagline');
+            delete_option('mjashik_npc_ad_enabled');
+            delete_option('mjashik_npc_ad_banner_url');
+            delete_option('mjashik_npc_ad_banner_height');
             delete_option('mjashik_npc_logo_shadow_color');
             delete_option('mjashik_npc_font_color');
             delete_option('mjashik_npc_title_area_bg_color');
@@ -282,6 +320,13 @@ class MJASHIK_NPC_Admin_Settings {
             array('mjashik-npc-bangla-fonts'),
             MJASHIK_NPC_VERSION
         );
+
+        wp_enqueue_style(
+            'mjashik-npc-studio-css',
+            MJASHIK_NPC_PLUGIN_URL . 'assets/css/photocard-studio.css',
+            array('mjashik-npc-bangla-fonts'),
+            MJASHIK_NPC_VERSION
+        );
         
         wp_enqueue_script(
             'mjashik-npc-admin',
@@ -290,8 +335,43 @@ class MJASHIK_NPC_Admin_Settings {
             MJASHIK_NPC_VERSION,
             true
         );
+
+        wp_enqueue_script(
+            'mjashik-npc-studio-js',
+            MJASHIK_NPC_PLUGIN_URL . 'assets/js/photocard-studio.js',
+            array(),
+            MJASHIK_NPC_VERSION,
+            true
+        );
     }
     
+    /**
+     * Get SVG code for subtle halftone dot grid (used in Center Logo Notch design)
+     */
+    private function mjashik_get_halftone_svg($side = 'left') {
+        $dots = '';
+        $cols = 16;
+        $rows = 12;
+        $step = 13;
+        for ($r = 0; $r < $rows; $r++) {
+            for ($c = 0; $c < $cols; $c++) {
+                $dx = ($side === 'left') ? ($c * $step + 6) : (($cols - 1 - $c) * $step + 6);
+                $dy = $r * $step + 6;
+                $fade_x = max(0, 1 - ($c / ($cols - 1)));
+                $fade_y = max(0, 0.15 + 0.85 * ($r / ($rows - 1)));
+                $opacity = round($fade_x * $fade_y * 0.095, 3);
+                if ($opacity > 0.008) {
+                    $size = round(2.2 + ($fade_x * $fade_y * 2.2), 2);
+                    $offset = round($size / 2, 2);
+                    $dots .= '<rect x="' . round($dx - $offset, 2) . '" y="' . round($dy - $offset, 2) . '" width="' . $size . '" height="' . $size . '" rx="0.8" fill="#ff5a5a" fill-opacity="' . $opacity . '"/>';
+                }
+            }
+        }
+        $w = $cols * $step;
+        $h = $rows * $step;
+        return '<svg width="' . $w . '" height="' . $h . '" viewBox="0 0 ' . $w . ' ' . $h . '" xmlns="http://www.w3.org/2000/svg" style="display:block;">' . $dots . '</svg>';
+    }
+
     /**
      * Settings page HTML
      */
@@ -299,6 +379,45 @@ class MJASHIK_NPC_Admin_Settings {
         ?>
         <div class="wrap">
             <h1><?php echo esc_html__('News Photo Card Settings', 'newspaper-social-media-photo-card'); ?></h1>
+
+            <!-- Top Full-Width Notice Strip: Rating Request + Laravel Promo -->
+            <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:stretch; margin-top:12px;">
+
+                <!-- Left: Rating & Custom Design Request Banner -->
+                <div style="flex:1 1 360px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; background:#fffbeb; border:1px solid #fcd34d; border-left:4px solid #f59e0b; border-radius:8px; padding:13px 16px; color:#78350f; box-shadow:0 2px 8px rgba(120,53,15,0.06); font-family:'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, sans-serif;">
+                    <div style="flex:1 1 220px;">
+                        <div style="font-size:14px; font-weight:700; color:#451a03; margin-bottom:4px;">
+                            ⭐⭐⭐⭐⭐ নতুন কোনো ফটোকার্ড ডিজাইন চান?
+                        </div>
+                        <div style="font-size:12.5px; line-height:1.5; color:#78350f;">
+                            একটি রেটিং দিয়ে রিভিউতে আপনার পছন্দের ডিজাইনের রিকোয়েস্ট করুন — <strong>৭ দিনের মধ্যেই</strong> সেই ডিজাইনটি প্লাগিনে আপডেট করে দেওয়া হবে!
+                        </div>
+                    </div>
+                    <a href="https://wordpress.org/support/plugin/newspaper-social-media-photo-card/reviews/#new-post" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap; background:#f59e0b; color:#1c1917; text-decoration:none; font-size:12.5px; font-weight:700; padding:9px 14px; border-radius:6px; flex-shrink:0;">
+                        ⭐ রেটিং দিন ও ডিজাইন চান →
+                    </a>
+                </div>
+
+                <!-- Right: Promo Ad Box — Laravel Newspaper Website Demo -->
+                <div style="flex:1 1 360px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; background:linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); border-radius:8px; padding:13px 16px; color:#fff; box-shadow:0 4px 14px rgba(15,23,42,0.16); font-family:'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, sans-serif;">
+                    <div style="flex:1 1 220px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span style="display:inline-block; background:#f59e0b; color:#0f172a; font-size:9.5px; font-weight:800; letter-spacing:0.5px; padding:2px 8px; border-radius:50px; text-transform:uppercase;">⚡ 1 SEC LOAD</span>
+                            <span style="font-size:14px; font-weight:700; color:#ffffff;">অ্যাডভান্সড লারাভেল নিউজপেপার ওয়েবসাইট</span>
+                        </div>
+                        <div style="font-size:12px; line-height:1.45; color:#dbeafe; margin-bottom:5px;">
+                            মাত্র ১ সেকেন্ডে লোড! সকল অ্যাডভান্স ফিচার, SEO-ফ্রেন্ডলি ও মডার্ন ডিজাইন সহ পূর্ণাঙ্গ নিউজ পোর্টাল — এখনই লাইভ ডেমো দেখুন।
+                        </div>
+                        <div style="font-size:12px; line-height:1.4; color:#fef3c7;">
+                            🎁 <strong>৫০% ডিসকাউন্ট!</strong> কেনার সময় এই প্লাগিনের রেফারেন্স দিলেই পাবেন বিশেষ ৫০% ছাড়।
+                        </div>
+                    </div>
+                    <a href="https://laravel-newspaper.hostbuy.bd/" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap; background:#ffffff; color:#0f172a; text-decoration:none; font-size:12.5px; font-weight:700; padding:9px 14px; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,0.2); flex-shrink:0;">
+                        🚀 Live Demo →
+                    </a>
+                </div>
+
+            </div>
 
             <!-- Two-column layout: Settings Left, Preview Right -->
             <div style="display:flex; gap:30px; align-items:flex-start; margin-top:15px;">
@@ -309,35 +428,35 @@ class MJASHIK_NPC_Admin_Settings {
                 <?php settings_fields('mjashik_npc_settings'); ?>
                 
                 <table class="form-table">
-
-                    <!-- ============ CHOOSE TEMPLATE ============ -->
                     <tr>
-                        <td colspan="2" style="padding: 0 0 10px;">
-                            <h2 style="margin:0; padding: 8px 12px; background:#1a1a2e; color:#e0e0ff; border-radius:4px; font-size:14px;">
-                                🖼️ <?php esc_html_e('Choose Template', 'newspaper-social-media-photo-card'); ?>
-                            </h2>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row" style="padding-left:20px;">
-                            <label for="mjashik_npc_active_template"><?php esc_html_e('Active Template', 'newspaper-social-media-photo-card'); ?></label>
+                        <th scope="row">
+                            <label><?php echo esc_html__('Card Design Template', 'newspaper-social-media-photo-card'); ?></label>
                         </th>
                         <td>
                             <?php
-                            $active_tpl   = MJASHIK_NPC_Template_Loader::get_active_template();
-                            $all_tpls     = MJASHIK_NPC_Template_Loader::get_available_templates();
+                            $selected_template = get_option('mjashik_npc_card_template', 'classic');
+                            $template_choices = array(
+                                'classic'      => __('Classic (Top Logo & Date Pill)', 'newspaper-social-media-photo-card'),
+                                'notch_red'    => __('Center Logo Notch (Broadcast)', 'newspaper-social-media-photo-card'),
+                                'prothomalo'   => __('Prothom Alo Style (1080×1080)', 'newspaper-social-media-photo-card'),
+                                'jagonews'     => __('JagoNews Classic', 'newspaper-social-media-photo-card'),
+                                'dhaka-post'   => __('Dhaka Post Classic', 'newspaper-social-media-photo-card'),
+                                'jugantor'     => __('Jugantor Dark Gradient', 'newspaper-social-media-photo-card'),
+                                'kaler-kantho' => __('Kaler Kantho Dark', 'newspaper-social-media-photo-card'),
+                                'modern-split' => __('Modern Editorial Glass', 'newspaper-social-media-photo-card'),
+                            );
                             ?>
-                            <select id="mjashik_npc_active_template" name="mjashik_npc_active_template" style="min-width:220px; font-size:14px;">
-                                <?php foreach ($all_tpls as $tpl_slug => $tpl_info): ?>
-                                    <option value="<?php echo esc_attr($tpl_slug); ?>" <?php selected($active_tpl, $tpl_slug); ?>>
-                                        <?php echo esc_html($tpl_info['name']); ?>
-                                    </option>
+                            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px;">
+                                <?php foreach ($template_choices as $tpl_key => $tpl_label): ?>
+                                    <label style="display:flex; align-items:center; gap:8px; padding:9px 12px; border:2px solid <?php echo $selected_template === $tpl_key ? '#2271b1' : '#dcdcde'; ?>; border-radius:6px; background:<?php echo $selected_template === $tpl_key ? '#f0f6fc' : '#fff'; ?>; cursor:pointer; font-weight:600; font-size:13px;" class="mjashik-template-option">
+                                        <input type="radio" name="mjashik_npc_card_template" value="<?php echo esc_attr($tpl_key); ?>" <?php checked($selected_template, $tpl_key); ?> />
+                                        <?php echo esc_html($tpl_label); ?>
+                                    </label>
                                 <?php endforeach; ?>
-                            </select>
-                            <p class="description"><?php esc_html_e('The selected template will be used for both the preview and the downloaded photo card.', 'newspaper-social-media-photo-card'); ?></p>
+                            </div>
+                            <p class="description"><?php esc_html_e('Select the default template. Visitors & editors can also switch between all 8 designs inside the popup modal!', 'newspaper-social-media-photo-card'); ?></p>
                         </td>
                     </tr>
-                    <tr><td colspan="2"><hr style="margin:4px 0 0;"></td></tr>
 
                     <tr>
                         <th scope="row">
@@ -613,7 +732,91 @@ class MJASHIK_NPC_Admin_Settings {
                             </p>
                         </td>
                     </tr>
+
+                    <tr>
+                        <th scope="row">
+                            <label for="mjashik_npc_tagline"><?php echo esc_html__('Footer Tagline / Slogan', 'newspaper-social-media-photo-card'); ?></label>
+                        </th>
+                        <td>
+                            <input type="text" 
+                                   id="mjashik_npc_tagline" 
+                                   name="mjashik_npc_tagline" 
+                                   value="<?php echo esc_attr(get_option('mjashik_npc_tagline', '')); ?>" 
+                                   class="regular-text" 
+                                   placeholder="<?php echo esc_attr('সত্যের পথে সর্বদা'); ?>" />
+                            <p class="description">
+                                <?php echo esc_html__('Displayed in the center of the footer in the Center Logo Notch template.', 'newspaper-social-media-photo-card'); ?>
+                            </p>
+                        </td>
+                    </tr>
                     
+                    <!-- ============ FOOTER AD BANNER (ADS) SECTION ============ -->
+                    <tr>
+                        <td colspan="2" style="padding: 15px 0 6px;">
+                            <h2 style="margin:0; padding: 8px 12px; background:#2c3e50; color:#fff; border-radius:4px; font-size:14px;">
+                                📢 <?php esc_html_e('Footer Ad Banner Settings', 'newspaper-social-media-photo-card'); ?>
+                            </h2>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th scope="row" style="padding-left:20px;">
+                            <label for="mjashik_npc_ad_enabled"><?php esc_html_e('Enable Ad Banner', 'newspaper-social-media-photo-card'); ?></label>
+                        </th>
+                        <td>
+                            <select id="mjashik_npc_ad_enabled" name="mjashik_npc_ad_enabled">
+                                <option value="no" <?php selected(get_option('mjashik_npc_ad_enabled', 'yes'), 'no'); ?>><?php esc_html_e('Disabled', 'newspaper-social-media-photo-card'); ?></option>
+                                <option value="yes" <?php selected(get_option('mjashik_npc_ad_enabled', 'yes'), 'yes'); ?>><?php esc_html_e('Enabled (Show at bottom of card)', 'newspaper-social-media-photo-card'); ?></option>
+                            </select>
+                            <p class="description"><?php esc_html_e('Attaches the ad banner image below the footer on all 8 templates. You can disable or remove it anytime.', 'newspaper-social-media-photo-card'); ?></p>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th scope="row" style="padding-left:20px;">
+                            <label for="mjashik_npc_ad_banner_url"><?php esc_html_e('Ad Banner Image', 'newspaper-social-media-photo-card'); ?></label>
+                        </th>
+                        <td>
+                            <?php
+                            $default_ad_url = MJASHIK_NPC_PLUGIN_URL . 'assets/images/demo-ad-banner-800x85.png';
+                            $ad_banner_url  = get_option('mjashik_npc_ad_banner_url', $default_ad_url);
+                            ?>
+                            <input type="text"
+                                   id="mjashik_npc_ad_banner_url"
+                                   name="mjashik_npc_ad_banner_url"
+                                   value="<?php echo esc_attr($ad_banner_url); ?>"
+                                   class="regular-text"
+                                   placeholder="https://..." />
+                            <button type="button" class="button mjashik-upload-button" data-target="mjashik_npc_ad_banner_url">
+                                <?php esc_html_e('Upload Banner', 'newspaper-social-media-photo-card'); ?>
+                            </button>
+                            <button type="button" class="button mjashik-remove-image-button" data-target="mjashik_npc_ad_banner_url" style="color:#d63638; border-color:#d63638; <?php echo empty($ad_banner_url) ? 'display:none;' : ''; ?>">
+                                <?php esc_html_e('Remove', 'newspaper-social-media-photo-card'); ?>
+                            </button>
+                            <p class="description"><?php esc_html_e('Recommended size: 800 × 85 px (full width horizontal banner). PNG or JPG.', 'newspaper-social-media-photo-card'); ?></p>
+                            <div class="mjashik-image-preview">
+                                <?php if (!empty($ad_banner_url)): ?>
+                                    <img src="<?php echo esc_url($ad_banner_url); ?>" style="max-width: 360px; max-height: 90px; margin-top: 10px; border: 1px solid #ddd; padding: 3px; display:block;" />
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <th scope="row" style="padding-left:20px;">
+                            <label for="mjashik_npc_ad_banner_height"><?php esc_html_e('Banner Height (px)', 'newspaper-social-media-photo-card'); ?></label>
+                        </th>
+                        <td>
+                            <input type="number"
+                                   id="mjashik_npc_ad_banner_height"
+                                   name="mjashik_npc_ad_banner_height"
+                                   value="<?php echo esc_attr(get_option('mjashik_npc_ad_banner_height', 85)); ?>"
+                                   min="40"
+                                   max="200" />
+                            <span class="description"><?php esc_html_e('Height of the ad banner in pixels (Default: 85). Width is always 800px.', 'newspaper-social-media-photo-card'); ?></span>
+                        </td>
+                    </tr>
+
                     <!-- ============ SOCIAL MEDIA SETTINGS ============ -->
                     <tr>
                         <th scope="row" style="padding-top:20px;">
@@ -669,7 +872,9 @@ class MJASHIK_NPC_Admin_Settings {
             </div><!-- /LEFT COLUMN -->
 
             <?php
-            // ── Current settings for preview ──────────────────────────────
+            // Current settings for preview
+            $prev_template     = get_option('mjashik_npc_card_template', 'classic');
+            $prev_tagline      = get_option('mjashik_npc_tagline', '');
             $prev_logo         = get_option('mjashik_npc_logo_url');
             $prev_logo_shadow  = get_option('mjashik_npc_logo_shadow_color', '#000000');
             $prev_font_color   = get_option('mjashik_npc_font_color', '#ffffff');
@@ -688,40 +893,31 @@ class MJASHIK_NPC_Admin_Settings {
             $prev_social_raw   = get_option('mjashik_npc_social_links', '[]');
             $prev_social       = json_decode($prev_social_raw, true);
             if (!is_array($prev_social)) $prev_social = array();
-            $prev_wm_opacity   = ((int) get_option('mjashik_npc_watermark_opacity', 8)) / 100;
 
-            // Demo values — these never change regardless of template
-            $demo_title = 'আপনার প্রতিষ্ঠানের জন্য সেরা নিউসপেপার হোস্টিং কিনুন HOSTBUYBD.COM থেকে';
+            // Footer Ad Banner settings for preview
+            $default_ad_url    = MJASHIK_NPC_PLUGIN_URL . 'assets/images/demo-ad-banner-800x85.png';
+            $prev_ad_enabled   = get_option('mjashik_npc_ad_enabled', 'yes');
+            $prev_ad_url       = get_option('mjashik_npc_ad_banner_url', $default_ad_url);
+            $prev_ad_h         = (int) get_option('mjashik_npc_ad_banner_height', 85);
+            if ($prev_ad_h < 40) $prev_ad_h = 85;
+            if ($prev_ad_h > 200) $prev_ad_h = 200;
+            $prev_show_ad      = ($prev_ad_enabled === 'yes' && !empty($prev_ad_url));
+
+            // Demo values
+            $demo_title = 'সুপার ফাস্ট নিউজপেপার হোস্টিং কিনুন HOSTBUY.BD থেকে';
             $demo_date  = date_i18n($prev_date_fmt, current_time('timestamp'));
 
-            // Scale: render card at 800×800 then CSS-scale to 400×400
-            $scale    = 0.5;
-            $card_w   = 800;
-            $card_h   = 800;
-            $footer_h = 70;
-            $scaled_w = (int)($card_w * $scale);
-            $scaled_h = (int)($card_h * $scale);
+            // Scale: render card at 800×(800+ad) then CSS-scale to 50%
+            $scale        = 0.5;
+            $card_w       = 800;
+            $card_h       = 800;
+            $total_card_h = $prev_show_ad ? ($card_h + $prev_ad_h) : $card_h;
+            $footer_h     = 70;
+            $scaled_w     = (int)($card_w * $scale);
+            $scaled_h     = (int)($total_card_h * $scale);
 
-            // Pass SVG icon callable into template scope
-            $admin_obj = $this;
-            $mjashik_social_icon_fn = function($type, $color) use ($admin_obj) {
-                return $admin_obj->mjashik_get_social_icon_svg($type, $color);
-            };
-
-            // Active template
-            $active_tpl = MJASHIK_NPC_Template_Loader::get_active_template();
-
-            // Bundle all preview vars
-            $preview_vars = compact(
-                'prev_logo', 'prev_logo_shadow', 'prev_font_color', 'prev_title_bg',
-                'prev_date_bg', 'prev_date_color', 'prev_footer_bg', 'prev_footer_color',
-                'prev_title_size', 'prev_date_size', 'prev_footer_size',
-                'prev_title_font', 'prev_date_font',
-                'prev_website', 'prev_social', 'prev_wm_opacity',
-                'demo_title', 'demo_date',
-                'card_w', 'card_h', 'scale', 'scaled_w', 'scaled_h', 'footer_h',
-                'mjashik_social_icon_fn'
-            );
+            // Title area bg
+            $title_bg_style = "background-color:" . esc_attr($prev_title_bg) . ";";
             ?>
 
             <!-- RIGHT COLUMN: Preview (sticky) -->
@@ -731,10 +927,245 @@ class MJASHIK_NPC_Admin_Settings {
 
             <div style="display:flex; flex-direction:column; gap:20px; align-items:flex-start;">
 
-                <?php MJASHIK_NPC_Template_Loader::include_template($active_tpl, 'template-style.php', $preview_vars); ?>
+                <!-- Outer wrapper holds scaled space (400×400+) -->
+                <div id="npc-preview-classic" style="width:<?php echo esc_attr($scaled_w); ?>px; height:<?php echo esc_attr($scaled_h); ?>px; flex-shrink:0; position:relative; <?php echo $prev_template === 'classic' ? '' : 'display:none;'; ?>">
+                    <!-- Scale wrapper (800×total → 50%) -->
+                    <div style="transform-origin:top left; transform:scale(<?php echo esc_attr($scale); ?>); width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($total_card_h); ?>px; box-shadow:0 8px 40px rgba(0,0,0,0.22); border-radius:6px; overflow:hidden; position:absolute; top:0; left:0;">
+                        <!-- Card: flex column, image grows, title auto, footer fixed -->
+                        <div style="width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($card_h); ?>px; position:relative; overflow:hidden; font-family:'Noto Sans Bengali',sans-serif; background:#fff; display:flex; flex-direction:column;">
+
+                            <!-- 1. IMAGE AREA — flex:1 fills remaining space -->
+                            <div style="position:relative; width:100%; flex:1 1 auto; min-height:200px; overflow:hidden; background:linear-gradient(135deg,#dde3ea 0%,#b2bec3 100%);">
+
+                                <!-- Gradient overlay — z-index:10 -->
+                                <div style="position:absolute; bottom:0; left:0; width:100%; height:160px; background:linear-gradient(to top,rgba(0,0,0,0.65),transparent); z-index:10;"></div>
+
+                                <!-- Logo (Top Left) -->
+                                <div style="position:absolute; top:28px; left:28px; z-index:30; filter:drop-shadow(0 2px 6px <?php echo esc_attr($prev_logo_shadow); ?>);">
+                                    <?php if ($prev_logo): ?>
+                                        <img id="npc-logo-img" data-shadow="<?php echo esc_attr($prev_logo_shadow); ?>" src="<?php echo esc_url($prev_logo); ?>" style="height:auto; width:auto; max-width:240px; display:block;" crossorigin="anonymous">
+                                    <?php else: ?>
+                                        <div style="background:rgba(255,255,255,0.9); color:#2c3e50; padding:8px 18px; font-size:24px; font-weight:700; border-radius:4px;">YOUR LOGO</div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- Date badge — z-index:30 -->
+                                <div style="position:absolute; top:28px; right:28px; background:<?php echo esc_attr($prev_date_bg); ?>; color:<?php echo esc_attr($prev_date_color); ?>; padding:10px 22px; font-weight:bold; font-size:18px; border-radius:50px; box-shadow:0 4px 12px rgba(0,0,0,0.3); z-index:30; border:2px solid rgba(255,255,255,0.5); font-family:<?php echo esc_attr($prev_date_font); ?>,sans-serif;">
+                                    <?php echo esc_html($demo_date); ?>
+                                </div>
+                            </div>
+
+
+                            <!-- 2. TITLE AREA — flex:0 auto height, custom bg & text color -->
+                            <div style="position:relative; width:100%; flex:0 0 auto; border-top:5px solid <?php echo esc_attr($prev_date_bg); ?>; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:28px 50px; text-align:center; overflow:hidden; <?php echo esc_attr($title_bg_style); ?>">
+                                <!-- Watermark logo -->
+                                <?php if ($prev_logo): ?>
+                                <?php $wm_opac_val = ((int) get_option('mjashik_npc_watermark_opacity', 8)) / 100; ?>
+                                <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); opacity:<?php echo esc_attr($wm_opac_val); ?>; width:55%; z-index:2;">
+                                    <img src="<?php echo esc_url($prev_logo); ?>" style="width:100%; height:auto;" />
+                                </div>
+                                <?php endif; ?>
+
+                                <!-- Headline -->
+                                <div style="position:relative; z-index:10; width:100%;">
+                                    <h1 style="margin:0; padding:0; font-size:<?php echo esc_attr($prev_title_size); ?>px; line-height:1.5; font-weight:700; color:<?php echo esc_attr($prev_font_color); ?>; width:100%; text-shadow:0 1px 2px rgba(0,0,0,0.06); font-family:<?php echo esc_attr($prev_title_font); ?>,sans-serif;">
+                                        <?php echo esc_html($demo_title); ?>
+                                    </h1>
+                                </div>
+                            </div>
+
+                            <!-- 3. FOOTER — fixed height, custom colors -->
+                            <div style="width:100%; height:<?php echo esc_attr($footer_h); ?>px; background:<?php echo esc_attr($prev_footer_bg); ?>; color:<?php echo esc_attr($prev_footer_color); ?>; display:flex; align-items:center; justify-content:center; gap:20px; font-size:<?php echo esc_attr($prev_footer_size); ?>px; font-weight:600; letter-spacing:1px; flex:0 0 <?php echo esc_attr($footer_h); ?>px; position:relative; overflow:hidden;">
+                                <div style="position:absolute; top:0; left:0; width:100%; height:4px; background:rgba(255,255,255,0.1);"></div>
+                                
+                                <!-- Web URL -->
+                                <?php if (!empty($prev_website)): ?>
+                                    <span style="text-shadow:0 2px 4px rgba(0,0,0,0.2); white-space:nowrap;"><?php echo esc_html($prev_website); ?></span>
+                                <?php endif; ?>
+
+                                <!-- Social Links -->
+                                <?php if (!empty($prev_social)): ?>
+                                    <?php if (!empty($prev_website)): ?>
+                                    <span style="opacity:0.4;">|</span>
+                                    <?php endif; ?>
+                                    
+                                    <div style="display:flex; align-items:center; gap:18px;">
+                                        <?php foreach ($prev_social as $link): 
+                                            if (empty($link['text']) && empty($link['custom_img']) && $link['type'] !== 'custom') continue;
+                                        ?>
+                                            <div style="display:flex; align-items:center; gap:6px;">
+                                                <?php if ($link['type'] === 'custom' && !empty($link['custom_img'])): ?>
+                                                    <img src="<?php echo esc_url($link['custom_img']); ?>" style="width:22px; height:22px; border-radius:4px; object-fit:cover;" crossorigin="anonymous">
+                                                <?php else: ?>
+                                                    <span style="display:flex; align-items:center;">
+                                                        <?php echo $this->mjashik_get_social_icon_svg($link['type'], $prev_footer_color); ?>
+                                                    </span>
+                                                <?php endif; ?>
+
+                                                <?php if (!empty($link['text'])): ?>
+                                                    <span style="text-shadow:0 2px 4px rgba(0,0,0,0.2); font-size:<?php echo esc_attr(max(10, $prev_footer_size - 4)); ?>px;"><?php echo esc_html($link['text']); ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+
+                        </div>
+                        <?php if ($prev_show_ad): ?>
+                            <div style="width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($prev_ad_h); ?>px; background:#ffffff; overflow:hidden; line-height:0;">
+                                <img src="<?php echo esc_url($prev_ad_url); ?>" style="width:100%; height:100%; object-fit:cover; display:block;" crossorigin="anonymous" />
+                            </div>
+                        <?php endif; ?>
+                    </div><!-- /.scale-wrapper -->
+                </div><!-- /.outer-wrapper (classic) -->
+
+                <!-- Center Logo Notch Template Preview (400×400 scaled from 800×800) -->
+                <?php
+                $prev_wm_opac     = ((int) get_option('mjashik_npc_watermark_opacity', 8)) / 100;
+                $demo_tagline     = !empty($prev_tagline) ? $prev_tagline : 'সত্যের পথে সর্বদা';
+                $prev_footer_tfs  = max(14, min(20, $prev_footer_size - 3));
+                $prev_date_tfs    = max(14, min(20, $prev_date_size));
+                $prev_social_items = array();
+                if (!empty($prev_social)) {
+                    foreach ($prev_social as $link) {
+                        if (!empty($link['text']) || !empty($link['custom_img']) || $link['type'] === 'custom') {
+                            $prev_social_items[] = $link;
+                        }
+                    }
+                }
+                $prev_dots_bottom = !empty($prev_social_items) ? 94 : 54;
+                ?>
+                <div id="npc-preview-notch_red" style="width:<?php echo esc_attr($scaled_w); ?>px; height:<?php echo esc_attr($scaled_h); ?>px; flex-shrink:0; position:relative; <?php echo $prev_template === 'notch_red' ? '' : 'display:none;'; ?>">
+                    <div style="transform-origin:top left; transform:scale(<?php echo esc_attr($scale); ?>); width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($total_card_h); ?>px; box-shadow:0 8px 40px rgba(0,0,0,0.22); border-radius:6px; overflow:hidden; position:absolute; top:0; left:0;">
+                        <div style="width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($card_h); ?>px; position:relative; overflow:hidden; font-family:'Noto Sans Bengali',sans-serif; background:<?php echo esc_attr($prev_title_bg); ?>; display:flex; flex-direction:column;">
+
+                            <!-- 1. IMAGE AREA -->
+                            <div style="position:relative; width:100%; flex:1 1 auto; min-height:240px; overflow:hidden; background:linear-gradient(135deg,#dde3ea 0%,#b2bec3 100%);"></div>
+
+                            <!-- 2. BOTTOM PANEL (Notch + Headline + Footer) -->
+                            <div style="position:relative; width:100%; flex:0 0 auto; background-color:<?php echo esc_attr($prev_title_bg); ?>; background-image:radial-gradient(ellipse at 50% 62%, rgba(255,60,60,0.14) 0%, rgba(0,0,0,0.34) 100%); display:flex; flex-direction:column; overflow:visible;">
+
+                                <!-- Background effects wrapper (clipped so dots/vignette never spill onto image) -->
+                                <div style="position:absolute; top:0; left:0; width:100%; height:100%; overflow:hidden; pointer-events:none; z-index:0;">
+                                    <div style="position:absolute; top:0; left:0; width:100%; height:100%; background:linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0.20) 100%);"></div>
+                                    <div style="position:absolute; bottom:<?php echo esc_attr($prev_dots_bottom); ?>px; left:0;">
+                                        <?php echo $this->mjashik_get_halftone_svg('left'); ?>
+                                    </div>
+                                    <div style="position:absolute; bottom:<?php echo esc_attr($prev_dots_bottom); ?>px; right:0;">
+                                        <?php echo $this->mjashik_get_halftone_svg('right'); ?>
+                                    </div>
+                                    <?php if ($prev_logo && $prev_wm_opac > 0): ?>
+                                    <div style="position:absolute; top:48%; left:50%; transform:translate(-50%,-50%); opacity:<?php echo esc_attr($prev_wm_opac); ?>; width:46%;">
+                                        <img src="<?php echo esc_url($prev_logo); ?>" style="width:100%; height:auto;" />
+                                    </div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- Center Logo Notch Tab (seamless curve) -->
+                                <div style="position:absolute; top:-61px; left:50%; transform:translateX(-50%); width:348px; height:64px; z-index:20;">
+                                    <svg width="348" height="64" viewBox="0 0 348 64" xmlns="http://www.w3.org/2000/svg" style="display:block; position:absolute; top:0; left:0;">
+                                        <path d="M 0,64 C 34,64 46,50 50,26 L 52,15 C 54,5 62,0 74,0 L 274,0 C 286,0 294,5 296,15 L 298,26 C 302,50 314,64 348,64 Z" fill="<?php echo esc_attr($prev_title_bg); ?>"/>
+                                        <path d="M 0,64 C 34,64 46,50 50,26 L 52,15 C 54,5 62,0 74,0 L 274,0 C 286,0 294,5 296,15 L 298,26 C 302,50 314,64 348,64 Z" fill="#000000" fill-opacity="0.22"/>
+                                    </svg>
+                                    <div style="position:relative; z-index:2; width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:8px 58px 4px; box-sizing:border-box;">
+                                        <?php if ($prev_logo): ?>
+                                            <img src="<?php echo esc_url($prev_logo); ?>" style="max-height:54px; max-width:225px; width:auto; height:auto; display:block; filter:drop-shadow(0 2px 4px <?php echo esc_attr($prev_logo_shadow); ?>);" crossorigin="anonymous">
+                                        <?php else: ?>
+                                            <div style="color:#ffffff; font-size:22px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase;">YOUR LOGO</div>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <!-- Headline Area (tight, balanced padding; auto-grows with text) -->
+                                <div style="position:relative; z-index:10; width:100%; display:flex; align-items:center; justify-content:center; padding:34px 46px 32px; box-sizing:border-box; text-align:center;">
+                                    <h1 style="margin:0; padding:0; font-size:<?php echo esc_attr($prev_title_size); ?>px; line-height:1.4; font-weight:700; color:<?php echo esc_attr($prev_font_color); ?>; width:100%; text-shadow:0 2px 6px rgba(0,0,0,0.22); font-family:<?php echo esc_attr($prev_title_font); ?>,sans-serif;">
+                                        <?php echo esc_html($demo_title); ?>
+                                    </h1>
+                                </div>
+
+                                <!-- 3. FOOTER BAR (Date | Tagline | Website) -->
+                                <div style="position:relative; z-index:10; width:100%; height:54px; flex:0 0 54px; border-top:1px solid rgba(255,255,255,0.20); background-color:<?php echo esc_attr($prev_footer_bg); ?>; background-image:linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.42) 100%); color:<?php echo esc_attr($prev_footer_color); ?>; display:flex; align-items:center; justify-content:space-between; padding:0 30px; box-sizing:border-box; font-weight:500; font-family:<?php echo esc_attr($prev_date_font); ?>,sans-serif;">
+                                    <span style="flex:1 1 0; text-align:left; white-space:nowrap; font-size:<?php echo esc_attr($prev_date_tfs); ?>px;">
+                                        <?php echo esc_html($demo_date); ?>
+                                    </span>
+                                    <span style="flex:1 1 0; text-align:center; white-space:nowrap; font-size:<?php echo esc_attr($prev_footer_tfs); ?>px; font-weight:600;">
+                                        <?php echo esc_html($demo_tagline); ?>
+                                    </span>
+                                    <span style="flex:1 1 0; text-align:right; white-space:nowrap; font-size:<?php echo esc_attr($prev_footer_tfs); ?>px; letter-spacing:0.2px;">
+                                        <?php echo esc_html($prev_website); ?>
+                                    </span>
+                                </div>
+
+                                <?php if (!empty($prev_social_items)): ?>
+                                <div style="position:relative; z-index:10; width:100%; height:40px; flex:0 0 40px; border-top:1px solid rgba(255,255,255,0.12); background-color:<?php echo esc_attr($prev_footer_bg); ?>; background-image:linear-gradient(180deg, rgba(0,0,0,0.40) 0%, rgba(0,0,0,0.52) 100%); color:<?php echo esc_attr($prev_footer_color); ?>; display:flex; align-items:center; justify-content:center; gap:24px; padding:0 24px; box-sizing:border-box; font-size:<?php echo esc_attr(max(12, $prev_footer_tfs - 2)); ?>px; font-weight:500; font-family:'Noto Sans Bengali',sans-serif;">
+                                    <?php foreach ($prev_social_items as $link): ?>
+                                        <div style="display:flex; align-items:center; gap:6px;">
+                                            <?php if ($link['type'] === 'custom' && !empty($link['custom_img'])): ?>
+                                                <img src="<?php echo esc_url($link['custom_img']); ?>" style="width:16px; height:16px; border-radius:3px; object-fit:cover;" crossorigin="anonymous">
+                                            <?php else: ?>
+                                                <?php
+                                                $prev_svg = $this->mjashik_get_social_icon_svg($link['type'], $prev_footer_color);
+                                                $prev_svg = str_replace(array('width:20px;', 'height:20px;'), array('width:16px;', 'height:16px;'), $prev_svg);
+                                                ?>
+                                                <span style="display:flex; align-items:center;"><?php echo $prev_svg; ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($link['text'])): ?>
+                                                <span style="white-space:nowrap;"><?php echo esc_html($link['text']); ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                                <?php endif; ?>
+
+                            </div>
+                        </div>
+                        <?php if ($prev_show_ad): ?>
+                            <div style="width:<?php echo esc_attr($card_w); ?>px; height:<?php echo esc_attr($prev_ad_h); ?>px; background:#ffffff; overflow:hidden; line-height:0;">
+                                <img src="<?php echo esc_url($prev_ad_url); ?>" style="width:100%; height:100%; object-fit:cover; display:block;" crossorigin="anonymous" />
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div><!-- /.outer-wrapper (notch_red) -->
+
+                <!-- Dynamic JS Preview Container for the 6 mydailyamol Templates -->
+                <div id="npc-preview-studio" style="width:<?php echo esc_attr($scaled_w); ?>px; flex-shrink:0; position:relative; <?php echo ($prev_template !== 'classic' && $prev_template !== 'notch_red') ? '' : 'display:none;'; ?>">
+                    <div id="npc-settings-scale-box" class="pc-scale-box" style="box-shadow:0 8px 40px rgba(0,0,0,0.22); border-radius:6px;">
+                        <div id="npc-settings-canvas-root" class="pc-canvas-root"></div>
+                    </div>
+                </div>
+                <script>
+                    window.NPC_ADMIN_PREVIEW_DATA = <?php echo wp_json_encode(array(
+                        'activeTemplate' => $prev_template,
+                        'title'          => $demo_title,
+                        'date'           => $demo_date,
+                        'category'       => 'জাতীয়',
+                        'thumbUrl'       => '',
+                        'logoUrl'        => (string) $prev_logo,
+                        'logoShadow'     => (string) $prev_logo_shadow,
+                        'fontColor'      => (string) $prev_font_color,
+                        'titleBg'        => (string) $prev_title_bg,
+                        'dateBg'         => (string) $prev_date_bg,
+                        'dateColor'      => (string) $prev_date_color,
+                        'footerBg'       => (string) $prev_footer_bg,
+                        'footerColor'    => (string) $prev_footer_color,
+                        'websiteUrl'     => (string) $prev_website,
+                        'tagline'        => (string) $demo_tagline,
+                        'titleFs'        => (int) $prev_title_size,
+                        'dateFs'         => (int) $prev_date_size,
+                        'footerFs'       => (int) $prev_footer_size,
+                        'titleFont'      => (string) $prev_title_font,
+                        'dateFont'       => (string) $prev_date_font,
+                        'wmOpacity'      => (int) get_option('mjashik_npc_watermark_opacity', 8),
+                        'socialLinks'    => $prev_social,
+                        'adEnabled'      => (string) $prev_ad_enabled,
+                        'adBannerUrl'    => (string) $prev_ad_url,
+                        'adBannerHeight' => (int) $prev_ad_h,
+                    )); ?>;
+                </script>
 
                 <!-- Info Box -->
-                <div style="max-width:280px; align-self:center;">
+                <div style="width:<?php echo esc_attr($scaled_w); ?>px; box-sizing:border-box;">
                     <div style="background:#f8f9fa; border:1px solid #dee2e6; border-radius:8px; padding:20px;">
                         <h3 style="margin-top:0; color:#2c3e50;">📋 Preview Info</h3>
                         <ul style="margin:0; padding-left:18px; color:#555; line-height:2;">

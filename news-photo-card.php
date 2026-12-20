@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: Newspaper Social Media Photo Card
+ * Plugin Name: News PhotoCard – Bangla Newspaper Social Media Card
  * Plugin URI: https://mjashik.com/newspaper-social-media-photo-card
- * Description: Generate beautiful photo cards for news posts with logo, date, title, and background image. Includes custom Bangla fonts support.
- * Version: 1.2.0
+ * Description: Generate news photocards with multiple templates, 20 bundled Bangla fonts, social media badges, custom tagline, and full-width footer ad banners.
+ * Version: 1.3.0
  * Author: Monirud Jamman Ashik
  * Author URI: https://mjashik.com
  * License: GPLv2 or later
@@ -18,12 +18,11 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('MJASHIK_NPC_VERSION', '1.2.0');
+define('MJASHIK_NPC_VERSION', '1.3.0');
 define('MJASHIK_NPC_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('MJASHIK_NPC_PLUGIN_URL', plugin_dir_url(__FILE__));
 
 // Include required files
-require_once MJASHIK_NPC_PLUGIN_DIR . 'includes/class-template-loader.php';
 require_once MJASHIK_NPC_PLUGIN_DIR . 'includes/class-admin-settings.php';
 require_once MJASHIK_NPC_PLUGIN_DIR . 'includes/class-post-integration.php';
 
@@ -51,7 +50,10 @@ function mjashik_npc_activate() {
         'background_url' => '',
         'font_color' => '#ffffff',
         'date_format' => 'd F Y',
-        'show_download_button' => 'yes'
+        'show_download_button' => 'yes',
+        'ad_enabled' => 'yes',
+        'ad_banner_url' => MJASHIK_NPC_PLUGIN_URL . 'assets/images/demo-ad-banner-800x85.png',
+        'ad_banner_height' => 85,
     );
     
     foreach ($defaults as $key => $value) {

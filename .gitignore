@@ -1,6 +1,10 @@
 # SVN Directories
+.svn/
 wp-assets-svn/
 wp-trunk-svn/
+
+# macOS
+.DS_Store
 
 # Temporary Scripts
 copy-to-trunk.ps1
